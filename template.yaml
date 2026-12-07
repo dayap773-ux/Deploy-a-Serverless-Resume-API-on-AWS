@@ -1,0 +1,166 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Read-only serverless resume REST API using API Gateway, Lambda, and DynamoDB.
+
+Parameters:
+  ResumeDataVersion:
+    Type: String
+    Default: '2026-12-07-v1'
+    Description: Change this value to reseed DynamoDB after editing resume.json.
+
+Globals:
+  Function:
+    Runtime: python3.14
+    Architectures: [arm64]
+    Timeout: 15
+    MemorySize: 128
+    Tracing: Active
+
+Resources:
+  ResumeTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Application
+          Value: ServerlessResumeApi
+
+  ResumeApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: ServerlessResumeApi
+      StageName: prod
+      EndpointConfiguration: REGIONAL
+      Cors:
+        AllowMethods: "'GET,OPTIONS'"
+        AllowHeaders: "'Content-Type,X-Api-Key'"
+        AllowOrigin: "'*'"
+      Auth:
+        ApiKeyRequired: true
+        AddApiKeyRequiredToCorsPreflight: false
+        UsagePlan:
+          CreateUsagePlan: PER_API
+          Description: Per-client request metering and example throttling for the resume API.
+          UsagePlanName: ServerlessResumeApiPlan
+          Throttle:
+            RateLimit: 5
+            BurstLimit: 10
+          Quota:
+            Limit: 10000
+            Period: MONTH
+
+  ResumeApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: api.app.handler
+      Description: Returns public resume sections from DynamoDB, with bundled JSON as an explicit fallback.
+      Environment:
+        Variables:
+          RESUME_TABLE_NAME: !Ref ResumeTable
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !GetAtt ResumeTable.Arn
+      Events:
+        GetResume:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ResumeApi
+            Path: /resume
+            Method: GET
+        GetPersonal:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ResumeApi
+            Path: /personal
+            Method: GET
+        GetExperience:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ResumeApi
+            Path: /experience
+            Method: GET
+        GetEducation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ResumeApi
+            Path: /education
+            Method: GET
+        GetSkills:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ResumeApi
+            Path: /skills
+            Method: GET
+
+  ResumeApiFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ResumeApiFunction}
+      RetentionInDays: 30
+
+  ResumeSeederFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: seed.app.handler
+      Description: Seeds the public resume partition from the packaged JSON file.
+      Timeout: 90
+      Environment:
+        Variables:
+          RESUME_TABLE_NAME: !Ref ResumeTable
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:Query
+                - dynamodb:BatchWriteItem
+              Resource: !GetAtt ResumeTable.Arn
+
+  ResumeSeederFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ResumeSeederFunction}
+      RetentionInDays: 30
+
+  ResumeDataSeed:
+    Type: Custom::ResumeDataSeed
+    DependsOn: ResumeTable
+    Properties:
+      ServiceToken: !GetAtt ResumeSeederFunction.Arn
+      TableName: !Ref ResumeTable
+      DataVersion: !Ref ResumeDataVersion
+
+Outputs:
+  ApiBaseUrl:
+    Description: Base URL for the deployed API. Add one of /resume, /personal, /experience, /education, or /skills.
+    Value: !Sub https://${ResumeApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod
+  ApiId:
+    Description: REST API ID; locate its generated key under API Gateway API keys.
+    Value: !Ref ResumeApi
+  DynamoDBTableName:
+    Description: Retained resume data table.
+    Value: !Ref ResumeTable
+  ResumeDataVersion:
+    Description: Change this parameter to synchronize an edited resume.json into DynamoDB.
+    Value: !Ref ResumeDataVersion

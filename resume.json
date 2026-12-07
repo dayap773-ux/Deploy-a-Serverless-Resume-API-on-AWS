@@ -1,0 +1,50 @@
+{
+  "personal": {
+    "name": "Alex Morgan",
+    "title": "Cloud Software Engineer",
+    "email": "alex.morgan@example.invalid",
+    "location": "Example City",
+    "summary": "Fictional sample profile for demonstrating a read-only serverless resume API. Replace with your own approved resume data before deployment."
+  },
+  "experience": [
+    {
+      "company": "Northstar Example Labs",
+      "title": "Cloud Engineer",
+      "location": "Remote",
+      "startDate": "2023-04",
+      "endDate": "Present",
+      "highlights": [
+        "Built event-driven services using managed cloud components.",
+        "Improved infrastructure repeatability with Infrastructure as Code."
+      ]
+    },
+    {
+      "company": "Harbor Sample Systems",
+      "title": "Software Developer",
+      "location": "Example City",
+      "startDate": "2020-06",
+      "endDate": "2023-03",
+      "highlights": [
+        "Delivered API integrations and automated operational workflows.",
+        "Worked with product and operations teams to improve service reliability."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "institution": "Example State University",
+      "degree": "B.S. Computer Science",
+      "location": "Example City",
+      "graduationYear": 2020
+    }
+  ],
+  "skills": [
+    "Python",
+    "AWS Lambda",
+    "Amazon API Gateway",
+    "Amazon DynamoDB",
+    "CloudFormation",
+    "REST APIs",
+    "CI/CD"
+  ]
+}
